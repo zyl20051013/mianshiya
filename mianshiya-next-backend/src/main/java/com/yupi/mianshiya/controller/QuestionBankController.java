@@ -129,7 +129,7 @@ public class QuestionBankController {
         QuestionBank oldQuestionBank = questionBankService.getById(id);
         ThrowUtils.throwIf(oldQuestionBank == null, ErrorCode.NOT_FOUND_ERROR);
         // 操作数据库
-        boolean result = questionBankService.updateById(questionBank);
+        boolean result = questionBankService.updateQuestionBank(questionBank);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
@@ -140,48 +140,7 @@ public class QuestionBankController {
      * @param questionBankQueryRequest
      * @return
      */
-    @GetMapping("/get/vo")
-    public BaseResponse<QuestionBankVO> getQuestionBankVOById(QuestionBankQueryRequest questionBankQueryRequest, HttpServletRequest request) {
-        ThrowUtils.throwIf(questionBankQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        Long id = questionBankQueryRequest.getId();
-        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
 
-        // 生成 key
-        String key = "bank_detail_" + id;
-        // 如果是热 key
-        if (JdHotKeyStore.isHotKey(key)) {
-            // 从本地缓存中获取缓存值
-            Object cachedQuestionBankVO = JdHotKeyStore.get(key);
-            if (cachedQuestionBankVO != null) {
-                // 如果缓存中有值，直接返回缓存的值
-                return ResultUtils.success((QuestionBankVO) cachedQuestionBankVO);
-            }
-        }
-
-        // 查询数据库
-        QuestionBank questionBank = questionBankService.getById(id);
-        ThrowUtils.throwIf(questionBank == null, ErrorCode.NOT_FOUND_ERROR);
-        // 查询题库封装类
-        QuestionBankVO questionBankVO = questionBankService.getQuestionBankVO(questionBank, request);
-        // 是否要关联查询题库下的题目列表
-        boolean needQueryQuestionList = questionBankQueryRequest.isNeedQueryQuestionList();
-        if (needQueryQuestionList) {
-            QuestionQueryRequest questionQueryRequest = new QuestionQueryRequest();
-            questionQueryRequest.setQuestionBankId(id);
-            // 可以按需支持更多的题目搜索参数，比如分页
-            questionQueryRequest.setPageSize(questionBankQueryRequest.getPageSize());
-            questionQueryRequest.setCurrent(questionBankQueryRequest.getCurrent());
-            Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
-            Page<QuestionVO> questionVOPage = questionService.getQuestionVOPage(questionPage, request);
-            questionBankVO.setQuestionPage(questionVOPage);
-        }
-
-        // 设置本地缓存（如果不是热 key，这个方法不会设置缓存）
-        JdHotKeyStore.smartSet(key, questionBankVO);
-
-        // 获取封装类
-        return ResultUtils.success(questionBankVO);
-    }
 
     /**
      * 分页获取题库列表（仅管理员可用）
@@ -274,10 +233,34 @@ public class QuestionBankController {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
         // 操作数据库
-        boolean result = questionBankService.updateById(questionBank);
+        boolean result = questionBankService.updateQuestionBank(questionBank);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
+    @GetMapping("/get/vo")
+    public BaseResponse<QuestionBankVO> getQuestionBankVOById(long id, HttpServletRequest request) {
+        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
 
+        // 1. 定义 HotKey 的 key（注意前缀区分业务，防止冲突）
+        String key = "bank_detail_" + id;
+
+        // 2. 判断：当前这个 key 是不是热点？
+        if (JdHotKeyStore.isHotKey(key)) {
+            // 如果是热点，直接从 HotKey 的本地缓存拿（极速！）
+            Object cached = JdHotKeyStore.get(key);
+            if (cached != null) {
+                return ResultUtils.success((QuestionBankVO) cached);
+            }
+        }
+
+        // 3. 不是热点，或者本地缓存没命中，正常查 Service（走 Caffeine 或 MySQL）
+        QuestionBankVO questionBankVO = questionBankService.getQuestionBankVOById(id, request);
+
+        // 4. 神奇的一笔：如果是热点，这行代码会自动塞进 HotKey 本地缓存；
+        // 如果是普通 Key，底层直接忽略，啥也不干！
+        JdHotKeyStore.smartSet(key, questionBankVO);
+
+        return ResultUtils.success(questionBankVO);
+    }
     // endregion
 }

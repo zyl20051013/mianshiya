@@ -4,8 +4,11 @@ import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.yupi.mianshiya.common.ErrorCode;
 import com.yupi.mianshiya.constant.CommonConstant;
+import com.yupi.mianshiya.exception.BusinessException;
 import com.yupi.mianshiya.exception.ThrowUtils;
 import com.yupi.mianshiya.mapper.QuestionBankMapper;
 import com.yupi.mianshiya.model.dto.questionBank.QuestionBankQueryRequest;
@@ -25,7 +28,9 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -40,6 +45,12 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
 
     @Resource
     private UserService userService;
+
+    private final Cache<Long, Optional<QuestionBankVO>> bankCache = Caffeine.newBuilder()
+            .maximumSize(1000)                       // 最多存 1000 个
+            .expireAfterWrite(5, TimeUnit.MINUTES)   // 5 分钟过期
+            .recordStats()                           // 开启统计
+            .build();
 
     /**
      * 校验数据
@@ -175,4 +186,50 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         return questionBankVOPage;
     }
 
+
+    @Override
+    public QuestionBankVO getQuestionBankVOById(long id, HttpServletRequest request) {
+        // 1. 先查本地缓存（getIfPresent 如果没找到会返回 null）
+        Optional<QuestionBankVO> cached = bankCache.getIfPresent(id);
+        if (cached != null) {
+            // 缓存命中了！如果里面是防穿透的空壳，直接抛异常
+            if (!cached.isPresent()) {
+                throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "题库不存在");
+            }
+            // 否则直接返回缓存里的数据（这步耗时只有约 100 纳秒！）
+            return cached.get();
+        }
+
+        // 2. 缓存没命中，去查 MySQL
+        QuestionBank questionBank = this.getById(id);
+        if (questionBank == null) {
+            // 3. 防穿透：数据库也没有，往缓存里塞个空壳，过期时间短（这里统用了 5 分钟）
+            bankCache.put(id, Optional.empty());
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "题库不存在");
+        }
+
+        // 4. 数据存在，转成前端需要的 VO
+        QuestionBankVO vo = this.getQuestionBankVO(questionBank, request);
+
+        // 5. 把 VO 塞进缓存，下次直接拿
+        bankCache.put(id, Optional.of(vo));
+
+        return vo;
+    }
+    @Override
+    public boolean updateQuestionBank(QuestionBank questionBank) {
+        // 1. 参数校验
+        ThrowUtils.throwIf(questionBank == null || questionBank.getId() == null, ErrorCode.PARAMS_ERROR, "参数错误");
+        validQuestionBank(questionBank, false); // 复用之前的校验方法
+
+        // 2. 先更新数据库
+        boolean result = this.updateById(questionBank);
+
+        // 3. 💥 核心考点：如果更新成功，必须删掉本地缓存！
+        if (result) {
+            bankCache.invalidate(questionBank.getId());
+        }
+
+        return result;
+    }
 }

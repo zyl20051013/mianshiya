@@ -330,20 +330,22 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
      * @param questionIdList
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class) // 👈 必须加事务，要么全成功要么全失败
     public void batchDeleteQuestions(List<Long> questionIdList) {
         ThrowUtils.throwIf(CollUtil.isEmpty(questionIdList), ErrorCode.PARAMS_ERROR, "要删除的题目列表不能为空");
-        for (Long questionId : questionIdList) {
-            boolean result = this.removeById(questionId);
-            ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "删除题目失败");
-            // 移除题目题库关系
-            // 构造查询
-            LambdaQueryWrapper<QuestionBankQuestion> lambdaQueryWrapper = Wrappers.lambdaQuery(QuestionBankQuestion.class)
-                    .eq(QuestionBankQuestion::getQuestionId, questionId);
-            result = questionBankQuestionService.remove(lambdaQueryWrapper);
-            ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "删除题目题库关联失败");
-        }
+
+        // 1. 批量逻辑删除题目（底层执行 1 次 UPDATE 语句）
+        // removeByIds 底层会自动判断是否有 isDelete 字段，如果有则走逻辑删除
+        boolean result = this.removeByIds(questionIdList);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "删除题目失败");
+
+        // 2. 批量删除题目与题库的关联（底层执行 1 次 DELETE 语句）
+        // 使用 in 语法，一次性删掉这 1000 道题的所有关联，不需要 for 循环
+        questionBankQuestionService.remove(new LambdaQueryWrapper<QuestionBankQuestion>()
+                .in(QuestionBankQuestion::getQuestionId, questionIdList));
     }
+
+
 
 }
 

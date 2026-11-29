@@ -243,12 +243,19 @@ public class QuestionBankQuestionController {
             @RequestBody QuestionBankQuestionBatchAddRequest questionBankQuestionBatchAddRequest,
             HttpServletRequest request
     ) {
+
         ThrowUtils.throwIf(questionBankQuestionBatchAddRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         Long questionBankId = questionBankQuestionBatchAddRequest.getQuestionBankId();
         List<Long> questionIdList = questionBankQuestionBatchAddRequest.getQuestionIdList();
         questionBankQuestionService.batchAddQuestionsToBank(questionIdList, questionBankId, loginUser);
+
+        long start = System.currentTimeMillis();
+// 调用 service...
+        long end = System.currentTimeMillis();
+        log.info("批量添加 1000 条数据耗时：{} ms", end - start);
         return ResultUtils.success(true);
+
     }
 
     /**

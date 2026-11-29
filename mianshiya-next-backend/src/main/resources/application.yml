@@ -23,7 +23,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/mianshiya
     username: root
-    password: 123456
+    password: MYSQL
     # 指定数据源类型
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
@@ -103,8 +103,8 @@ spring:
   # todo 需替换配置，然后取消注释
   elasticsearch:
     uris: http://localhost:9200
-    username: root
-    password: 123456
+#    username: root
+#    password: 123456
   # 文件上传
   servlet:
     multipart:
@@ -134,6 +134,7 @@ hotkey:
   caffeine-size: 10000
   push-period: 1000
   etcd-server: http://localhost:2379
+  enable: false
 # 微信相关
 wx:
   # 微信公众平台
