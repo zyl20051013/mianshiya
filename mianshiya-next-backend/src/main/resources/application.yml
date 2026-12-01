@@ -14,16 +14,16 @@ spring:
   # session 配置
   session:
     # todo 取消注释开启分布式 session（须先配置 Redis）
-    # store-type: redis
+     store-type: redis
     # 30 天过期
-    timeout: 2592000
+     timeout: 2592000
   # 数据库配置
   # todo 需替换配置
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/mianshiya
     username: root
-    password: 123456
+    password: MYSQL
     # 指定数据源类型
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
@@ -103,13 +103,20 @@ spring:
   # todo 需替换配置，然后取消注释
   elasticsearch:
     uris: http://localhost:9200
-    username: root
-    password: 123456
+#    username: root
+#    password: 123456
   # 文件上传
   servlet:
     multipart:
       # 大小限制
       max-file-size: 10MB
+  cloud: # 👈 必须有这个 cloud 节点
+    sentinel:
+      transport:
+        dashboard: 127.0.0.1:8858
+        # 如果你是 Windows 跑后端，Docker 跑控制台，必须加下面这行！
+        client-ip: 127.0.0.1
+      eager: true
 server:
   address: 0.0.0.0
   port: 8101

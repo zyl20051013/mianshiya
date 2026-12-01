@@ -1,6 +1,7 @@
 package com.yupi.mianshiya.blackfilter;
 
 import com.yupi.mianshiya.utils.NetUtils;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.servlet.*;
 import javax.servlet.annotation.WebFilter;
@@ -14,12 +15,13 @@ import java.io.IOException;
  * @from <a href="https://www.code-nav.cn">编程导航学习圈</a>
  */
 @WebFilter(urlPatterns = "/*", filterName = "blackIpFilter")
+@Slf4j
 public class BlackIpFilter implements Filter {
 
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain) throws IOException, ServletException {
-
         String ipAddress = NetUtils.getIpAddress((HttpServletRequest) servletRequest);
+        log.info("当前请求的 IP 是：{}", ipAddress);
         if (BlackIpUtils.isBlackIp(ipAddress)) {
             servletResponse.setContentType("text/json;charset=UTF-8");
             servletResponse.getWriter().write("{\"errorCode\":\"-1\",\"errorMsg\":\"黑名单IP，禁止访问\"}");
